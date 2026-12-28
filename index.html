@@ -1,9 +1,126 @@
-<pre style="margin:40px auto;width:37rem;">
-       .__                      .___      .__        __               .__
-  ____ |  |____  _  __ ____   __| _/______|__|____  |  | __    ______ |  |
-_/ ___\|  |  \ \/ \/ // __ \ / __ |\___   /  \__  \ |  |/ /    \____ \|  |
-\  \___|   Y  \     /\  ___// /_/ | /    /|  |/ __ \|    <     |  |_> >  |__
- \___  >___|  /\/\_/  \___  >____ |/_____ \__(____  /__|_ \ /\ |   __/|____/
-     \/     \/            \/     \/      \/       \/     \/ \/ |__|
-</pre>
-<center><b><code>a.f. / 2010 / 2018 / github.io</code></b></center>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="tiraeth">
+<title>tiraeth</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32'/><text x='16' y='24' font-family='monospace' font-size='26' font-weight='bold' text-anchor='middle' fill='%2300ff66'>t</text></svg>">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 60% 32% at center, rgba(0,0,0,.88) 0%, rgba(0,0,0,.55) 50%, transparent 100%),
+      radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.7) 100%);
+  }
+  h1 {
+    position: fixed; inset: 0; margin: 0;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 clamp(2.5rem, 13vw, 10rem)/1 ui-monospace, Menlo, Consolas, monospace;
+    color: #d8ffe4; user-select: none;
+    text-shadow: 0 0 .06em #7dffa8, 0 0 .2em #00ff66, 0 0 .55em rgba(0,255,102,.6);
+  }
+  h1 span { display: inline-block; width: .72em; text-align: center; }
+  h1 span.off { color: #00ff66; opacity: .75; }
+</style>
+</head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+<div class="shade"></div>
+<h1 id="name" aria-label="tiraeth">tiraeth</h1>
+<script>
+(() => {
+  const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:.=*+<>';
+  const glyph = () => GLYPHS[Math.random() * GLYPHS.length | 0];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // --- Rain ---
+  const canvas = document.getElementById('rain');
+  const ctx = canvas.getContext('2d');
+  const SIZE = 18;
+  let W, H, rows, drops;
+
+  // Slower columns are dimmer, which gives a sense of depth.
+  const newDrop = (x, anywhere) => {
+    const depth = Math.random();
+    const len = 10 + Math.random() * 26 | 0;
+    return {
+      x, len, depth,
+      speed: 7 + depth * 20,
+      y: anywhere ? Math.random() * (rows + len) : -Math.random() * 20,
+      cells: Array.from({ length: rows }, glyph)
+    };
+  };
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `${SIZE - 2}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    rows = Math.ceil(H / SIZE) + 1;
+    drops = Array.from({ length: Math.ceil(W / SIZE) }, (_, i) => newDrop(i * SIZE + SIZE / 2, true));
+    draw(0);
+  }
+
+  function draw(dt) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    drops.forEach((d, i) => {
+      d.y += d.speed * dt;
+      if (d.y - d.len > rows) { d = drops[i] = newDrop(d.x, false); }
+      if (Math.random() < dt * 6) d.cells[Math.random() * rows | 0] = glyph();
+      const head = Math.floor(d.y);
+      for (let k = 0; k < d.len; k++) {
+        const r = head - k;
+        if (r < 0 || r >= rows) continue;
+        ctx.globalAlpha = (1 - k / d.len) * (0.3 + 0.7 * d.depth);
+        ctx.fillStyle = k === 0 ? '#e6ffee' : k < 3 ? '#6dff9c' : '#00d957';
+        ctx.fillText(d.cells[r], d.x, r * SIZE);
+      }
+    });
+  }
+
+  addEventListener('resize', resize);
+  resize();
+  if (still) return;
+
+  let last = performance.now();
+  requestAnimationFrame(function loop(now) {
+    draw(Math.min((now - last) / 1000, 0.05));
+    last = now;
+    requestAnimationFrame(loop);
+  });
+
+  // --- Name: decodes on load, then glitches now and then ---
+  const h1 = document.getElementById('name');
+  const letters = [...h1.textContent].map(ch => {
+    const el = document.createElement('span');
+    el.setAttribute('aria-hidden', 'true');
+    return { ch, el, until: 0 };
+  });
+  h1.replaceChildren(...letters.map(l => l.el));
+
+  const start = performance.now();
+  letters.forEach((l, i) => l.until = start + 700 + i * 260);
+  setInterval(() => {
+    const now = performance.now();
+    if (now > start + 4000 && Math.random() < 0.02) {
+      letters[Math.random() * letters.length | 0].until = now + 350;
+    }
+    for (const l of letters) {
+      const off = now < l.until;
+      l.el.textContent = off ? glyph() : l.ch;
+      l.el.classList.toggle('off', off);
+    }
+  }, 60);
+})();
+</script>
+</body>
+</html>
